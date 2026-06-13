@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { mockCards } from '@/data/mockData';
-import { fetchMergedCards } from '@/lib/cards';
+import { fetchMergedCards, isCardImageIcon } from '@/lib/cards';
 import { Card } from '@/types/game';
 import { LayoutGrid, Share2, Trash2, ShieldAlert, Sparkles, Zap, Shield, HelpCircle, Loader2 } from 'lucide-react';
 
@@ -160,7 +160,7 @@ export default function DeckBuilder() {
                       <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-elixir text-[10px] font-extrabold text-white shadow-md">
                         {card.cost}
                       </span>
-                      {card.icon.startsWith('http') ? (
+                      {isCardImageIcon(card.icon) ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={card.icon} alt={card.name} className="h-16 w-auto object-contain mb-1" />
                       ) : (
@@ -202,7 +202,7 @@ export default function DeckBuilder() {
                       <span className="absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-elixir/80 text-[9px] font-extrabold text-white">
                         {card.cost}
                       </span>
-                      {card.icon.startsWith('http') ? (
+                      {isCardImageIcon(card.icon) ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={card.icon} alt={card.name} className="h-10 w-auto object-contain my-1" />
                       ) : (

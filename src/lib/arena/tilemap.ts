@@ -55,6 +55,60 @@ export function canDeployAt(x: number, y: number, opts?: { spell?: boolean }): b
   return isPlayerPlaceable(x, y);
 }
 
+/** Enemy half grass tiles (y 0–14) — valid spawn points for incoming troops. */
+export function isEnemySpawnPlaceable(x: number, y: number): boolean {
+  if (x < 0 || x >= ARENA_WIDTH || y < 0 || y >= 15) return false;
+  return true;
+}
+
+export function isBridgeTile(x: number, y: number): boolean {
+  return (y === 15 || y === 16) && ((x >= 3 && x <= 4) || (x >= 13 && x <= 14));
+}
+
+export function isRiverTile(x: number, y: number): boolean {
+  return (y === 15 || y === 16) && !isBridgeTile(x, y);
+}
+
+/** Waypoints may cross bridges and the player half, but not open river tiles. */
+export function isEnemyPathPlaceable(x: number, y: number): boolean {
+  if (x < 0 || x >= ARENA_WIDTH || y < 0 || y >= ARENA_HEIGHT) return false;
+  return !isRiverTile(x, y);
+}
+
+/** Solution tiles must be valid for at least one card in the puzzle hand. */
+export function canPaintSolutionAt(
+  x: number,
+  y: number,
+  cardTypes: Array<'troop' | 'building' | 'spell'>
+): boolean {
+  if (cardTypes.length === 0) {
+    return isPlayerPlaceable(x, y);
+  }
+  return cardTypes.some((type) => canDeployAt(x, y, { spell: type === 'spell' }));
+}
+
+export function isTileAllowedForBrush(
+  x: number,
+  y: number,
+  brushType: 'optimal' | 'good' | 'acceptable' | 'clear' | 'enemy-start' | 'enemy-path',
+  cardTypes: Array<'troop' | 'building' | 'spell'>
+): boolean {
+  switch (brushType) {
+    case 'optimal':
+    case 'good':
+    case 'acceptable':
+      return canPaintSolutionAt(x, y, cardTypes);
+    case 'clear':
+      return true;
+    case 'enemy-start':
+      return isEnemySpawnPlaceable(x, y);
+    case 'enemy-path':
+      return isEnemyPathPlaceable(x, y);
+    default:
+      return false;
+  }
+}
+
 function getTileAt(x: number, y: number): Tile {
   // Rio (linhas 15-16)
   if (y === 15 || y === 16) {

@@ -1,13 +1,22 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import CreatorCanvas from '@/components/CreatorCanvas';
-import { Position, SolutionQuality, Card } from '@/types/game';
+import PuzzlePreviewModal from '@/components/PuzzlePreviewModal';
+import { Position, SolutionQuality, Card, Puzzle } from '@/types/game';
 import { mockCards } from '@/data/mockData';
-import { fetchMergedCards } from '@/lib/cards';
-import { ArrowLeft, Plus, X, UploadCloud, Brush, Grid, HelpCircle, UserCheck } from 'lucide-react';
+import { fetchMergedCards, isCardImageIcon } from '@/lib/cards';
+import { buildDraftPuzzle } from '@/lib/puzzles/buildDraftPuzzle';
+import { validatePuzzleDraft } from '@/lib/puzzles/validateDraft';
+import { ArrowLeft, Plus, X, UploadCloud, Brush, Grid, HelpCircle, Eye } from 'lucide-react';
 import Link from 'next/link';
+
+type CanvasSnapshot = {
+  solutions: Record<string, SolutionQuality>;
+  enemyStart: Position | null;
+  enemyPath: Position[];
+};
 
 export default function CreatePuzzlePage() {
   const router = useRouter();
@@ -37,8 +46,60 @@ export default function CreatePuzzlePage() {
   const [enemyStart, setEnemyStart] = useState<Position | null>(null);
   const [enemyPath, setEnemyPath] = useState<Position[]>([]);
 
+  // Undo / Redo history
+  const pastRef = useRef<CanvasSnapshot[]>([]);
+  const futureRef = useRef<CanvasSnapshot[]>([]);
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
+  // Always reflects the latest canvas state without stale closures
+  const liveRef = useRef<CanvasSnapshot>({ solutions, enemyStart, enemyPath });
+  liveRef.current = { solutions, enemyStart, enemyPath };
+
+  const pushHistory = useCallback(() => {
+    pastRef.current = [...pastRef.current.slice(-49), { ...liveRef.current }];
+    futureRef.current = [];
+    setCanUndo(true);
+    setCanRedo(false);
+  }, []);
+
+  const undo = useCallback(() => {
+    if (!pastRef.current.length) return;
+    const prev = pastRef.current[pastRef.current.length - 1];
+    futureRef.current = [{ ...liveRef.current }, ...futureRef.current.slice(0, 49)];
+    pastRef.current = pastRef.current.slice(0, -1);
+    setSolutions(prev.solutions);
+    setEnemyStart(prev.enemyStart);
+    setEnemyPath(prev.enemyPath);
+    setCanUndo(pastRef.current.length > 0);
+    setCanRedo(true);
+  }, []);
+
+  const redo = useCallback(() => {
+    if (!futureRef.current.length) return;
+    const next = futureRef.current[0];
+    pastRef.current = [...pastRef.current.slice(-49), { ...liveRef.current }];
+    futureRef.current = futureRef.current.slice(1);
+    setSolutions(next.solutions);
+    setEnemyStart(next.enemyStart);
+    setEnemyPath(next.enemyPath);
+    setCanUndo(true);
+    setCanRedo(futureRef.current.length > 0);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      if (e.key === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+      if (e.key === 'y' || (e.key === 'z' && e.shiftKey)) { e.preventDefault(); redo(); }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [undo, redo]);
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [previewPuzzle, setPreviewPuzzle] = useState<Puzzle | null>(null);
+  const [previewSession, setPreviewSession] = useState(0);
 
   // Deck Hand selection helper
   const handleToggleCard = (cardId: string) => {
@@ -66,28 +127,52 @@ export default function CreatePuzzlePage() {
   };
 
   const handleResetPath = () => {
+    pushHistory();
     setEnemyStart(null);
     setEnemyPath([]);
+  };
+
+  const handCardTypes = hand.map((id) => cards[id]?.type).filter(Boolean) as Array<'troop' | 'building' | 'spell'>;
+
+  const draftInput = {
+    title,
+    description,
+    hand,
+    enemyStart,
+    solutions,
+  };
+
+  const handlePreview = () => {
+    setError(null);
+    const validationError = validatePuzzleDraft(draftInput);
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+
+    setPreviewSession((n) => n + 1);
+    setPreviewPuzzle(
+      buildDraftPuzzle({
+        title,
+        description,
+        difficulty,
+        hand,
+        enemyName,
+        enemyIcon,
+        enemyStart: enemyStart!,
+        enemyPath,
+        solutions,
+        hints,
+      })
+    );
   };
 
   const handlePublish = async () => {
     setError(null);
 
-    // Validation checks
-    if (!title.trim() || !description.trim()) {
-      setError('Please provide a Title and Description.');
-      return;
-    }
-    if (hand.length === 0) {
-      setError('Please select at least one card for your deck hand.');
-      return;
-    }
-    if (!enemyStart) {
-      setError('Please set the starting coordinate for the enemy troop on the arena.');
-      return;
-    }
-    if (Object.keys(solutions).length === 0) {
-      setError('Please paint at least one Solution tile (Green/Blue/Yellow) on the arena.');
+    const validationError = validatePuzzleDraft(draftInput, { requireMeta: true });
+    if (validationError) {
+      setError(validationError);
       return;
     }
 
@@ -143,12 +228,14 @@ export default function CreatePuzzlePage() {
         <div className="flex justify-center items-center w-full lg:flex-1">
           <CreatorCanvas
             brushType={brushType}
+            handCardTypes={handCardTypes}
             solutions={solutions}
             onUpdateSolutions={setSolutions}
             enemyStart={enemyStart}
             onUpdateEnemyStart={setEnemyStart}
             enemyPath={enemyPath}
             onUpdateEnemyPath={setEnemyPath}
+            onStrokeBegin={pushHistory}
           />
         </div>
 
@@ -233,14 +320,35 @@ export default function CreatePuzzlePage() {
                   ✏️ Draw Route
                 </button>
               </div>
-              {(enemyStart || enemyPath.length > 0) && (
+              <div className="flex items-center gap-2">
                 <button
-                  onClick={handleResetPath}
-                  className="text-[10px] text-purple-400 hover:text-purple-300 font-semibold"
+                  type="button"
+                  onClick={undo}
+                  disabled={!canUndo}
+                  title="Undo (Ctrl+Z)"
+                  className="px-3 py-1.5 text-[11px] font-semibold rounded-lg border border-white/10 bg-black/40 text-gray-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-all"
                 >
-                  Reset Enemy Route
+                  ↩ Undo
                 </button>
-              )}
+                <button
+                  type="button"
+                  onClick={redo}
+                  disabled={!canRedo}
+                  title="Redo (Ctrl+Y)"
+                  className="px-3 py-1.5 text-[11px] font-semibold rounded-lg border border-white/10 bg-black/40 text-gray-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+                >
+                  ↪ Redo
+                </button>
+                {(enemyStart || enemyPath.length > 0) && (
+                  <button
+                    type="button"
+                    onClick={handleResetPath}
+                    className="text-[10px] text-purple-400 hover:text-purple-300 font-semibold ml-auto"
+                  >
+                    Reset Enemy Route
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Input Details */}
@@ -322,7 +430,7 @@ export default function CreatePuzzlePage() {
                           : 'bg-black/40 border-white/10 text-gray-400 hover:text-white'
                       }`}
                     >
-                      {card.icon.startsWith('http') ? (
+                      {isCardImageIcon(card.icon) ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={card.icon} alt={card.name} className="h-5 w-auto object-contain" />
                       ) : (
@@ -370,21 +478,39 @@ export default function CreatePuzzlePage() {
             </div>
           </div>
 
-          <button
-            onClick={handlePublish}
-            disabled={loading}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-elixir hover:bg-elixir-hover disabled:opacity-50 text-white font-bold text-sm transition-all shadow-md mt-4"
-          >
-            {loading ? (
-              <>Publishing...</>
-            ) : (
-              <>
-                <UploadCloud className="h-4 w-4" /> Publish to Community Hub
-              </>
-            )}
-          </button>
+          <div className="flex flex-col gap-2 mt-4 sm:flex-row">
+            <button
+              type="button"
+              onClick={handlePreview}
+              className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-white font-semibold text-sm transition-all"
+            >
+              <Eye className="h-4 w-4" /> Preview Puzzle
+            </button>
+            <button
+              type="button"
+              onClick={handlePublish}
+              disabled={loading}
+              className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-elixir hover:bg-elixir-hover disabled:opacity-50 text-white font-bold text-sm transition-all shadow-md"
+            >
+              {loading ? (
+                <>Publishing...</>
+              ) : (
+                <>
+                  <UploadCloud className="h-4 w-4" /> Publish
+                </>
+              )}
+            </button>
+          </div>
         </div>
       </div>
+
+      {previewPuzzle && (
+        <PuzzlePreviewModal
+          key={previewSession}
+          puzzle={previewPuzzle}
+          onClose={() => setPreviewPuzzle(null)}
+        />
+      )}
     </div>
   );
 }

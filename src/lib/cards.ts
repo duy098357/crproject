@@ -1,6 +1,11 @@
 import { Card } from '@/types/game';
 import { mockCards } from '@/data/mockData';
 
+/** True for remote URLs and local public assets (e.g. /assets/cards/cannon.png). */
+export function isCardImageIcon(icon: string): boolean {
+  return icon.startsWith('http') || icon.startsWith('/');
+}
+
 export async function fetchMergedCards(): Promise<Record<string, Card>> {
   try {
     const res = await fetch('/api/cards');
@@ -44,6 +49,9 @@ export async function fetchMergedCards(): Promise<Record<string, Card>> {
 
     return merged;
   } catch (err) {
+    if (process.env.NODE_ENV === 'development') {
+      return mockCards;
+    }
     console.warn('API card mapping failed, falling back to static mock emojis:', err);
     return mockCards;
   }

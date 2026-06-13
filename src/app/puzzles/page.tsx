@@ -2,13 +2,15 @@
 
 import React, { useState, useEffect } from 'react';
 import PuzzleViewer from '@/components/PuzzleViewer';
+import { mockPuzzles } from '@/data/mockData';
 import { Puzzle } from '@/types/game';
-import { Swords, Loader2, ArrowLeft, Plus } from 'lucide-react';
+import { Swords, Loader2, Plus } from 'lucide-react';
 import Link from 'next/link';
 
 export default function PuzzlesPage() {
   const [puzzles, setPuzzles] = useState<Puzzle[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [activePuzzleIndex, setActivePuzzleIndex] = useState(0);
 
   useEffect(() => {
@@ -16,20 +18,28 @@ export default function PuzzlesPage() {
       try {
         const res = await fetch('/api/puzzles');
         const data = await res.json();
-        
-        const parsedPuzzles = data.map((p: any) => ({
+
+        if (!res.ok || !Array.isArray(data)) {
+          setPuzzles(mockPuzzles);
+          setLoadError('Database unavailable — showing built-in sample puzzles.');
+          return;
+        }
+
+        const parsedPuzzles = data.map((p: Record<string, unknown>) => ({
           ...p,
-          glicko: Math.round(p.glickoRating),
+          glicko: Math.round(Number(p.glickoRating)),
           hand: typeof p.hand === 'string' ? JSON.parse(p.hand) : p.hand,
           enemyTroop: typeof p.enemyTroop === 'string' ? JSON.parse(p.enemyTroop) : p.enemyTroop,
           solutions: typeof p.solutions === 'string' ? JSON.parse(p.solutions) : p.solutions,
           hints: typeof p.hints === 'string' ? JSON.parse(p.hints) : p.hints,
-          author: p.author || 'Supercell',
-        }));
+          author: (p.author as string | undefined) || 'Supercell',
+        })) as Puzzle[];
 
         setPuzzles(parsedPuzzles);
       } catch (err) {
         console.error('Failed to load puzzles:', err);
+        setPuzzles(mockPuzzles);
+        setLoadError('Could not reach the puzzles API — showing built-in sample puzzles.');
       } finally {
         setLoading(false);
       }
@@ -64,6 +74,12 @@ export default function PuzzlesPage() {
           <Plus className="h-4 w-4" /> Create Custom Puzzle
         </Link>
       </section>
+
+      {loadError && (
+        <div className="rounded-lg border border-yellow-500/20 bg-yellow-500/10 px-4 py-3 text-xs text-yellow-300">
+          {loadError} Add <code className="text-yellow-100">DATABASE_URL</code> to <code className="text-yellow-100">.env</code> to load saved puzzles.
+        </div>
+      )}
 
       {/* Main Grid: Puzzle Player */}
       <div className="space-y-6">

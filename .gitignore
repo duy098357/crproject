@@ -66,3 +66,6 @@ next-env.d.ts
 /fullplan.md
 
 /.claude/
+
+# claude code transcripts
+*.jsonl

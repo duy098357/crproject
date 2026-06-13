@@ -5,6 +5,9 @@ export async function GET() {
     const apiKey = process.env.CLASH_ROYALE_API_KEY;
 
     if (!apiKey) {
+      if (process.env.NODE_ENV === 'development') {
+        return NextResponse.json({ items: [] });
+      }
       console.error('CLASH_ROYALE_API_KEY is not defined in environment variables.');
       return NextResponse.json(
         { error: 'API Configuration Error' },

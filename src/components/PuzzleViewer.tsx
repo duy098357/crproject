@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Puzzle, Card, Position, SolutionQuality } from '@/types/game';
 import { mockCards } from '@/data/mockData';
-import { fetchMergedCards } from '@/lib/cards';
+import { fetchMergedCards, isCardImageIcon } from '@/lib/cards';
+import { SANDBOX_USER_STATS } from '@/lib/dev/mockDb';
+import { scorePuzzleAttempt } from '@/lib/puzzles/scoreAttempt';
 import ArenaStage from './ArenaStage';
 import { canDeployAt } from '@/lib/arena/tilemap';
 import { HelpCircle, RefreshCw, Play, CheckCircle } from 'lucide-react';
@@ -11,9 +13,11 @@ import { HelpCircle, RefreshCw, Play, CheckCircle } from 'lucide-react';
 interface PuzzleViewerProps {
   puzzle: Puzzle;
   onNextPuzzle?: () => void;
+  /** Score locally without API — used by the puzzle creator preview. */
+  previewMode?: boolean;
 }
 
-export default function PuzzleViewer({ puzzle, onNextPuzzle }: PuzzleViewerProps) {
+export default function PuzzleViewer({ puzzle, onNextPuzzle, previewMode = false }: PuzzleViewerProps) {
   const [cards, setCards] = useState<Record<string, Card>>(mockCards);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(puzzle.hand[0] || null);
   const [placedPosition, setPlacedPosition] = useState<Position | null>(null);
@@ -60,10 +64,27 @@ export default function PuzzleViewer({ puzzle, onNextPuzzle }: PuzzleViewerProps
     setResult(null);
   };
 
-  const handleAnimationEnd = async (reachedTarget: boolean, tookDamage: boolean) => {
+  const handleAnimationEnd = async (_reachedTarget: boolean, tookDamage: boolean) => {
     setIsPlaying(false);
     setTowerDamaged(tookDamage);
     if (!placedPosition) return;
+
+    if (previewMode) {
+      const scored = scorePuzzleAttempt(
+        {
+          glickoRating: puzzle.glicko,
+          glickoRD: 350,
+          glickoVolatility: 0.06,
+          solutions: puzzle.solutions,
+        },
+        SANDBOX_USER_STATS,
+        placedPosition.x,
+        placedPosition.y
+      );
+      setResult(scored.quality === 'bad' ? null : scored.quality);
+      setGlickoChange(scored.ratingDiff);
+      return;
+    }
 
     try {
       const res = await fetch(`/api/puzzles/${puzzle.id}/attempt`, {
@@ -171,7 +192,7 @@ export default function PuzzleViewer({ puzzle, onNextPuzzle }: PuzzleViewerProps
                     <span className="absolute -top-2 -right-2 flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-elixir text-[10px] sm:text-[11px] font-extrabold text-white shadow-md z-10">
                       {card.cost}
                     </span>
-                    {card.icon.startsWith('http') ? (
+                    {isCardImageIcon(card.icon) ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={card.icon} alt={card.name} className="h-10 sm:h-14 w-auto object-contain mt-1" />
                     ) : (
@@ -276,7 +297,7 @@ export default function PuzzleViewer({ puzzle, onNextPuzzle }: PuzzleViewerProps
             >
               👁️ Show Ideal Tiles
             </button>
-            {onNextPuzzle && (
+            {onNextPuzzle && !previewMode && (
               <>
                 <span className="text-gray-600 text-xs ml-auto">|</span>
                 <button

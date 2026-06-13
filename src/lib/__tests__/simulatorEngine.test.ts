@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { initSimulation, tickSimulation } from '../simulatorEngine';
+import { Entity, initSimulation, tickSimulation } from '../simulatorEngine';
 
 describe('Simulator Engine Rules', () => {
   it('should initialize simulation with towers and enemy', () => {
@@ -48,9 +48,9 @@ describe('Simulator Engine Rules', () => {
   });
 
   it('should deal damage and fire projectiles', () => {
-    const entities = [
-      { id: 'player_l_tower', name: 'Princess Tower', team: 'blue' as const, x: 3.5, y: 24.5, hp: 1400, maxHp: 1400, type: 'building', targets: 'both' as const, movement: 'none' as const, range: 7.5, sightRange: 7.5, icon: '🏰', targetId: null, lastAttackTime: 0, alive: true, isTower: true },
-      { id: 'enemy_troop', name: 'Giant', team: 'red' as const, x: 3.5, y: 25.5, hp: 2000, maxHp: 2000, speed: 1.2, type: 'troop', targets: 'buildings' as const, movement: 'ground' as const, range: 1.2, sightRange: 6.5, icon: '👹', targetId: null, lastAttackTime: 0, alive: true }
+    const entities: Entity[] = [
+      { id: 'player_l_tower', name: 'Princess Tower', team: 'blue', x: 3.5, y: 24.5, hp: 1400, maxHp: 1400, speed: 0, type: 'building', targets: 'both', movement: 'none', range: 7.5, sightRange: 7.5, icon: '🏰', targetId: null, lastAttackTime: 0, alive: true, isTower: true },
+      { id: 'enemy_troop', name: 'Giant', team: 'red', x: 3.5, y: 25.5, hp: 2000, maxHp: 2000, speed: 1.2, type: 'troop', targets: 'buildings', movement: 'ground', range: 1.2, sightRange: 6.5, icon: '👹', targetId: null, lastAttackTime: 0, alive: true },
     ];
 
     const result = tickSimulation(entities, [], Date.now());
